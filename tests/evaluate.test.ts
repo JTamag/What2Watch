@@ -4,10 +4,21 @@ import { recommendV1 } from "../src/recommenders/v1";
 import { recommendV2 } from "../src/recommenders/recommender";
 import { parseCSV } from "../src/importers/letterboxd";
 import { findLocalMatch } from "../src/search";
-import rawCatalog from "../public/data/movies.json";
+import frozenCatalog from "./fixtures/catalog-2026-11-13.json";
+import liveCatalog from "../public/data/movies.json";
 import ratingsCsv from "./fixtures/ratings.csv?raw";
 import watchlistCsv from "./fixtures/watchlist.csv?raw";
 import { DEFAULT_WEIGHTS, RecommendWeights } from "../src/recommenders/v2";
+
+// --- Evaluation catalogue ---
+// By default the evaluation runs on a frozen copy of public/data/movies.json from
+// 13 Nov 2026 (commit ef61f9e, 1,434 films), so results are reproducible and the
+// nightly catalogue refresh cannot change them or block deploys.
+// `npm run eval:live` runs the same evaluation on the current catalogue as a
+// report only: its assertions are skipped.
+const USE_LIVE_CATALOG = import.meta.env.MODE === "live";
+const rawCatalog = USE_LIVE_CATALOG ? liveCatalog : frozenCatalog;
+const CATALOG_LABEL = USE_LIVE_CATALOG ? "live catalogue" : "frozen 2026-11-13 snapshot";
 
 // --- Pseudo-random Number Generator (Mulberry32) ---
 function mulberry32(seed: number) {
@@ -162,6 +173,7 @@ describe('Airtight Recommender Evaluation (Leak-Free, 50 Seeds)', () => {
         // Aggregate results
         console.log("\n=================================================");
         console.log(` Airtight Eval Results (${SEEDS} Seeds, Leak-Free) `);
+        console.log(` Catalogue: ${CATALOG_LABEL}, ${catalog.length} films `);
         console.log("=================================================");
         printSummary("Random Baseline", randomMetrics);
         printSummary("Most Popular Baseline", popularMetrics);
@@ -170,6 +182,7 @@ describe('Airtight Recommender Evaluation (Leak-Free, 50 Seeds)', () => {
         console.log("=================================================\n");
 
         expect(highlyRated.length).toBeGreaterThan(0);
+        if (USE_LIVE_CATALOG) return;
         expect(meanMetric(v2Metrics, metric => metric.hitRate50))
             .toBeGreaterThan(meanMetric(popularMetrics, metric => metric.hitRate50));
         expect(meanMetric(v2Metrics, metric => metric.ndcg50))
@@ -239,6 +252,8 @@ describe('Airtight Recommender Evaluation (Leak-Free, 50 Seeds)', () => {
             console.log(`V1 Hit@50: ${v1HitRate.toFixed(1)}%`);
             console.log(`V2 initial Hit@50: ${initialV2.toFixed(1)}%`);
             console.log(`Selected ${best.label}; held-out Hit@50: ${heldOutHitRate.toFixed(1)}%`);
+            console.log(`Default weights; held-out Hit@50: ${evaluate(DEFAULT_WEIGHTS, heldOut).toFixed(1)}%`);
+            console.log(`Slice sizes: ${tuning.length} tuning, ${heldOut.length} held-out`);
 
             const metadataSignals = ['director', 'cast', 'keywords', 'language'] as const;
             const metadataResults = metadataSignals.map(signal => ({

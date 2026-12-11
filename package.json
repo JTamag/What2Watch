@@ -1,7 +1,7 @@
 {
   "name": "what2watch",
   "version": "1.0.0",
-  "description": "A client-side movie discovery, recommendation, and tracking web application built with vanilla JavaScript, powered by a daily-updated movie dataset from [The Movie Database (TMDB)](https://www.themoviedb.org/).",
+  "description": "A client-side movie discovery, recommendation, and tracking web application built with TypeScript and Vite, powered by a daily-updated movie dataset from [The Movie Database (TMDB)](https://www.themoviedb.org/).",
   "main": "index.js",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src --ext .ts,.js",
-    "eval": "vitest run tests/evaluate.test.ts"
+    "eval": "vitest run tests/evaluate.test.ts --silent=false",
+    "eval:live": "vitest run tests/evaluate.test.ts --mode live --silent=false"
   },
   "repository": {
     "type": "git",
