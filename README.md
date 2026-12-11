@@ -4,6 +4,8 @@ A client-side movie discovery, recommendation, and tracking web application buil
 
 **[Live Demo](https://jtamag.github.io/What2Watch/)** · **[Source Code](https://github.com/JTamag/What2Watch)**
 
+[![What2Watch home page showing the Popular Now grid with watchlist and watched controls](docs/screenshot.jpg)](https://jtamag.github.io/What2Watch/)
+
 ## Features
 
 ### Movie Discovery & Browsing
