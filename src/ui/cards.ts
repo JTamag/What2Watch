@@ -1,4 +1,5 @@
 import { Movie, MovieWithReasons, UserData } from "../types";
+import { formatTmdbScore } from "./format";
 
 export function renderMovieGrid(grid: HTMLElement, movies: MovieWithReasons[], {
     getUserData,
@@ -27,12 +28,14 @@ export function renderMovieGrid(grid: HTMLElement, movies: MovieWithReasons[], {
         card.className = "card";
         const rank = showRanks ? `<div class="card-rank">#${rankOffset + index + 1}</div>` : "";
         const matchedGenres = (movie.genres || []).filter(genre => topGenres.includes(genre));
+        const score = formatTmdbScore(movie);
+        const ratingMarkup = score ? `<span class="card-rating">★ ${score}</span>` : `<span class="card-rating card-rating--none">Not yet rated</span>`;
         card.innerHTML = `
             <img src="${movie.poster || ""}" alt="${movie.title} poster" loading="lazy" onerror="this.style.display='none'">
             <div class="card-content">
                 ${rank}
                 <div class="card-title"></div>
-                <div class="card-meta"><span>${movie.release_year || "-"}</span><span class="card-rating">★ ${(Number(movie.rating) || 0).toFixed(1)}</span></div>
+                <div class="card-meta"><span>${movie.release_year || "-"}</span>${ratingMarkup}</div>
                 ${matchedGenres.length ? `<div class="rec-badge">${matchedGenres.slice(0, 2).join(" · ")}</div>` : ""}
             </div>
             <div class="card-actions">

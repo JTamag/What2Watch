@@ -279,11 +279,17 @@ section { margin-bottom: 52px; }
   color: var(--muted);
   display: flex;
   justify-content: center;
+  gap: 6px;
   color: var(--text);
 }
 .card-rating{
   color: var(--accent);
   font-weight: 500;
+}
+.card-rating--none,
+.modal-rating--none {
+  color: var(--muted);
+  font-weight: 400;
 }
 .card-rank {
   font-family: 'Bebas Neue', sans-serif;
