@@ -4,25 +4,30 @@ import { recommendV1 } from "../src/recommenders/v1";
 import { recommendV2 } from "../src/recommenders/recommender";
 import { parseCSV } from "../src/importers/letterboxd";
 import { findLocalMatch } from "../src/search";
-import frozenCatalog from "./fixtures/catalog-2026-11-13.json";
+import frozenCatalog from "./fixtures/catalog-2026-12-17.json";
 import liveCatalog from "../public/data/movies.json";
 import ratingsCsv from "./fixtures/ratings.csv?raw";
 import watchlistCsv from "./fixtures/watchlist.csv?raw";
-import { DEFAULT_WEIGHTS, MetadataSignal, RecommendOptions, RecommendWeights } from "../src/recommenders/v2";
+import { DEFAULT_METADATA_SIGNALS, DEFAULT_WEIGHTS, MetadataSignal, RecommendOptions, RecommendWeights } from "../src/recommenders/v2";
 
 // --- Evaluation catalogue and modes ---
 // By default the evaluation runs on a frozen copy of public/data/movies.json from
-// 13 Nov 2026 (commit ef61f9e, 1,434 films), so results are reproducible and the
-// nightly catalogue refresh cannot change them or block deploys.
-//   npm run eval             cross-validation on the frozen catalogue (also part of `npm run test`)
+// 17 Dec 2026 (commit 054028b, 3,538 films, the first with directors, cast and keywords),
+// so results are reproducible and the nightly catalogue refresh cannot change them or
+// block deploys. The earlier snapshot, catalog-2026-11-13.json (commit ef61f9e, 1,434
+// films, no metadata), is kept: import it instead to reproduce results published before.
+//   npm run eval             cross-validation and tuning tables on the frozen catalogue
 //   npm run eval:live        the same on the current catalogue, as a report only: assertions are skipped
 //   npm run eval:final       scores the final test set on the frozen catalogue
 //   npm run eval:live:final  scores the final test set on the current catalogue
+// `npm run test` (and the deploy) runs the leak check and the asserted cross-validation
+// only; the tuning tables assert nothing and take most of the time.
 const MODE = import.meta.env.MODE;
 const USE_LIVE_CATALOG = MODE === "live" || MODE === "live-final";
 const SCORE_FINAL_SET = MODE === "final" || MODE === "live-final";
+const SHOW_TUNING_TABLES = MODE === "eval" || MODE === "live";
 const rawCatalog = USE_LIVE_CATALOG ? liveCatalog : frozenCatalog;
-const CATALOG_LABEL = USE_LIVE_CATALOG ? "live catalogue" : "frozen 2026-11-13 snapshot";
+const CATALOG_LABEL = USE_LIVE_CATALOG ? "live catalogue" : "frozen 2026-12-17 snapshot";
 
 // --- Protocol ---
 // Liked films (rated 4 or more) are split once into a final test set and a development set.
@@ -41,7 +46,9 @@ const FINAL_SET_SHARE = 0.2;
 const CV_SEEDS = 50;
 const CV_TEST_SHARE = 0.2;
 const RANDOM_BASELINE_SALT = 0x5eed;
-const METADATA_CHECK_WEIGHT = 0.2;
+// Weight for the metadata signal comparison: the default, or 0.2 when metadata is switched
+// off, so the comparison always measures something.
+const METADATA_CHECK_WEIGHT = DEFAULT_WEIGHTS.metadata || 0.2;
 const TEST_TIMEOUT_MS = 60_000;
 
 // --- Pseudo-random Number Generator (Mulberry32) ---
@@ -105,12 +112,21 @@ const weightConfigurations: RecommendWeights[] = [
 // Popularity-prior weights compared by cross-validation (V2's `votes` weight).
 const PRIOR_WEIGHTS = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0];
 
-const metadataSignals: { signal: MetadataSignal; present: (movie: Movie) => boolean }[] = [
-    { signal: "director", present: movie => Boolean(movie.director) },
-    { signal: "cast", present: movie => (movie.cast ?? []).length > 0 },
-    { signal: "keywords", present: movie => (movie.keywords ?? []).length > 0 },
-    { signal: "language", present: movie => Boolean(movie.original_language) },
+// Metadata weights compared by cross-validation, with the default metadata signals.
+const METADATA_WEIGHTS = [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0];
+
+// Metadata signal sets compared at METADATA_CHECK_WEIGHT: each signal alone, then combinations.
+const METADATA_SIGNAL_SETS: MetadataSignal[][] = [
+    ["director"], ["cast"], ["keywords"], ["language"],
+    ["director", "cast"], ["director", "keywords"], ["director", "cast", "keywords", "language"],
 ];
+
+const hasMetadata: Record<MetadataSignal, (movie: Movie) => boolean> = {
+    director: movie => Boolean(movie.director),
+    cast: movie => (movie.cast ?? []).length > 0,
+    keywords: movie => (movie.keywords ?? []).length > 0,
+    language: movie => Boolean(movie.original_language),
+};
 
 // --- Rankings ---
 function candidates(fold: Fold): Movie[] {
@@ -273,7 +289,7 @@ describe('Recommender evaluation', () => {
         }
     }, TEST_TIMEOUT_MS);
 
-    it.skipIf(SCORE_FINAL_SET)('cross-validation: V2 weight configurations', () => {
+    it.runIf(SHOW_TUNING_TABLES)('cross-validation: V2 weight configurations', () => {
         const rows = weightConfigurations.map((weights, index) => {
             const label = index === weightConfigurations.length - 1 ? "Default" : `Config ${String.fromCharCode(65 + index)}`;
             const metrics = score(evaluation.folds, v2Ranker({ weights }));
@@ -294,7 +310,7 @@ describe('Recommender evaluation', () => {
         expect(rows).toHaveLength(weightConfigurations.length);
     }, TEST_TIMEOUT_MS);
 
-    it.skipIf(SCORE_FINAL_SET)('cross-validation: V2 popularity prior', () => {
+    it.runIf(SHOW_TUNING_TABLES)('cross-validation: V2 popularity prior', () => {
         const rows = PRIOR_WEIGHTS.map(votes => [
             `votes ${votes.toFixed(1)}${votes === DEFAULT_WEIGHTS.votes ? " (default)" : ""}`,
             summaryRow(score(evaluation.folds, v2Ranker({ weights: { votes } }))),
@@ -305,24 +321,40 @@ describe('Recommender evaluation', () => {
         expect(rows).toHaveLength(PRIOR_WEIGHTS.length);
     }, TEST_TIMEOUT_MS);
 
-    it.skipIf(SCORE_FINAL_SET)('cross-validation: metadata signals', () => {
+    it.runIf(SHOW_TUNING_TABLES)('cross-validation: V2 metadata weight', () => {
+        const rows = METADATA_WEIGHTS.map(metadata => [
+            `metadata ${metadata.toFixed(1)}${metadata === DEFAULT_WEIGHTS.metadata ? " (default)" : ""}`,
+            summaryRow(score(evaluation.folds, v2Ranker({ weights: { metadata } }))),
+        ] as const);
+
+        console.log(`\n--- V2 metadata weight, signals ${DEFAULT_METADATA_SIGNALS.join(" + ")} (cross-validation, mean ± SD over ${CV_SEEDS} seeds, %) ---`);
+        console.table(Object.fromEntries(rows));
+        expect(rows).toHaveLength(METADATA_WEIGHTS.length);
+    }, TEST_TIMEOUT_MS);
+
+    it.runIf(SHOW_TUNING_TABLES)('cross-validation: metadata signals', () => {
         const metadataOff = score(evaluation.folds, v2Ranker({ weights: { metadata: 0 } }));
+        const isDefault = (signals: MetadataSignal[]) =>
+            signals.length === DEFAULT_METADATA_SIGNALS.length &&
+            signals.every(signal => DEFAULT_METADATA_SIGNALS.includes(signal));
         const rows = [
             ["V2, metadata off", metadataRow("", metadataOff)] as const,
-            ...metadataSignals.map(({ signal, present }) => {
-                const coverage = evaluation.catalog.filter(present).length / evaluation.catalog.length * 100;
+            ...METADATA_SIGNAL_SETS.map(signals => {
+                const coverage = signals.length === 1
+                    ? `${(evaluation.catalog.filter(hasMetadata[signals[0]!]).length / evaluation.catalog.length * 100).toFixed(1)}%`
+                    : "";
                 const metrics = score(evaluation.folds, v2Ranker({
                     weights: { metadata: METADATA_CHECK_WEIGHT },
-                    metadataSignals: [signal],
+                    metadataSignals: signals,
                 }));
-                return [signal, metadataRow(`${coverage.toFixed(1)}%`, metrics)] as const;
+                return [`${signals.join(" + ")}${isDefault(signals) ? " (default)" : ""}`, metadataRow(coverage, metrics)] as const;
             }),
         ];
 
-        console.log(`\n--- V2 metadata signals, one at a time (metadata weight ${METADATA_CHECK_WEIGHT}; cross-validation, %) ---`);
+        console.log(`\n--- V2 metadata signals (metadata weight ${METADATA_CHECK_WEIGHT}; cross-validation, mean ± SD over ${CV_SEEDS} seeds, %) ---`);
         console.log("Coverage: share of catalogue films that have the field.");
         console.table(Object.fromEntries(rows));
-        expect(rows).toHaveLength(metadataSignals.length + 1);
+        expect(rows).toHaveLength(METADATA_SIGNAL_SETS.length + 1);
     }, TEST_TIMEOUT_MS);
 
     it.runIf(SCORE_FINAL_SET)('final test set', () => {
@@ -406,11 +438,8 @@ function summaryRow(metrics: EvalMetrics[], withSpread = true) {
 }
 
 function metadataRow(coverage: string, metrics: EvalMetrics[]) {
-    return {
-        Coverage: coverage,
-        "Hit@50": formatRate(metrics.map(metric => metric.hitRate50)),
-        "NDCG@50": formatRate(metrics.map(metric => metric.ndcg50)),
-    };
+    const { "Hit@50": hit, "NDCG@50": ndcg, "Less-voted Hit@50": lessVoted } = summaryRow(metrics);
+    return { Coverage: coverage, "Hit@50": hit, "NDCG@50": ndcg, "Less-voted Hit@50": lessVoted };
 }
 
 function printHeader(title: string, evaluation: Evaluation) {

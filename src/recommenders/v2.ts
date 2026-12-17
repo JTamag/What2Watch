@@ -24,7 +24,7 @@ export interface RecommendWeights {
 
 export const DEFAULT_WEIGHTS: RecommendWeights = {
     genre: 0.40,
-    metadata: 0,
+    metadata: 0.20,
     tmdb: 0.20,
     era: 0.15,
     topRated: 0.05,
@@ -33,6 +33,10 @@ export const DEFAULT_WEIGHTS: RecommendWeights = {
 };
 
 export type MetadataSignal = "director" | "cast" | "keywords" | "language";
+
+// Keywords and language are left out by default: in cross-validation (Dec 2026) adding them
+// to director and cast lowered every score, because ~20 keywords per film drown out the rest.
+export const DEFAULT_METADATA_SIGNALS: MetadataSignal[] = ["director", "cast"];
 
 export interface RecommendOptions {
     limit?: number;
@@ -186,7 +190,7 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
     const {
         limit = 36,
         excludeWatchlist = false,
-        metadataSignals = ["director", "cast", "keywords", "language"]
+        metadataSignals = DEFAULT_METADATA_SIGNALS
     } = options;
     const w: RecommendWeights = { ...DEFAULT_WEIGHTS, ...options.weights };
 
