@@ -38,7 +38,10 @@ LONG_TAIL_MIN_VOTES = 100
 DECADE_PAGES = 3
 MAX_MOVIES = 5000           # hard cap on the final catalogue size
 MIN_CATALOGUE_SIZE = 3000   # fail rather than silently publishing a severely thin catalogue
-DETAILS_BATCH_SIZE = 500    # enrich at most this many uncached movies per run
+MIN_DIRECTOR_SHARE = 0.9    # fail if fewer movies than this have a director after enrichment
+# Enrich at most this many uncached movies per run. Equal to MAX_MOVIES so an empty
+# cache refills in one run; otherwise the director check would fail until it filled up.
+DETAILS_BATCH_SIZE = MAX_MOVIES
 MAX_DETAILS_CACHE_BYTES = 50 * 1024 * 1024
 MIN_EXPECTED_RATIO = 0.5    # abort if the new catalogue is < 50% of the old one
 REQUEST_DELAY = 0.05        # ~20 req/s at most, well under TMDB's soft ceiling
@@ -218,7 +221,25 @@ def save_details_cache(cache):
     os.replace(tmp, DETAILS_CACHE)
 
 
+def is_raw_details(details):
+    """True for a TMDB details response, False for metadata already extracted from one."""
+    return "credits" in details or isinstance(details.get("keywords"), dict)
+
+
 def extract_metadata(details):
+    """Reduce a TMDB details response to the metadata fields we keep.
+
+    Already-extracted metadata passes through unchanged, so calling this again on
+    cached entries can never erase them.
+    """
+    if not is_raw_details(details):
+        return {
+            "keywords": details.get("keywords", []),
+            "director": details.get("director"),
+            "cast": details.get("cast", []),
+            "original_language": details.get("original_language", ""),
+        }
+
     keywords = details.get("keywords", [])
     if isinstance(keywords, dict):
         keywords = keywords.get("keywords", [])
@@ -316,6 +337,12 @@ def validate_catalogue(movies):
             raise ValueError(f"Invalid genres for movie {movie['id']}")
     if not movies:
         raise ValueError("Movie catalogue is empty")
+    with_director = sum(1 for movie in movies if movie.get("director"))
+    if with_director < MIN_DIRECTOR_SHARE * len(movies):
+        raise ValueError(
+            f"Only {with_director} of {len(movies)} movies have a director "
+            f"({with_director / len(movies):.0%}); expected at least {MIN_DIRECTOR_SHARE:.0%}"
+        )
     if len(movies) < MIN_CATALOGUE_SIZE:
         raise ValueError(
             f"Movie catalogue has only {len(movies)} movies; "
@@ -391,8 +418,8 @@ def main():
 
     session = make_session()
     movies = build_catalogue(session)
-    validate_catalogue(movies)
     enrich_catalogue(session, movies)
+    validate_catalogue(movies)  # after enrichment, so it can check metadata coverage
     print_coverage(movies)
 
     old = previous_count()

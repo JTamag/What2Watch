@@ -25,24 +25,30 @@ jobs:
       - name: Install dependencies
         run: pip install requests
 
+      - name: Test scraper
+        run: python -m unittest discover -s scraper -v
+
+      # v2: caches saved before Dec 2026 hold erased metadata and must not be restored.
       - name: Restore metadata cache
         uses: actions/cache/restore@v5
         with:
           path: data/details-cache.json
-          key: tmdb-details-cache-${{ github.run_id }}
+          key: tmdb-details-cache-v2-${{ github.run_id }}
           restore-keys: |
-            tmdb-details-cache-
+            tmdb-details-cache-v2-
 
       - name: Run scraper
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: python scraper/scraper.py
 
+      # Saved even when the scraper fails, so fetched metadata is never lost.
       - name: Save metadata cache
+        if: always()
         uses: actions/cache/save@v5
         with:
           path: data/details-cache.json
-          key: tmdb-details-cache-${{ github.run_id }}
+          key: tmdb-details-cache-v2-${{ github.run_id }}
 
       - name: Commit updated movies.json
         run: |
