@@ -17,6 +17,8 @@ export interface RecommendWeights {
     tmdb: number;
     era: number;
     topRated: number;
+    // Popularity prior: favours widely seen films, scored log1p(vote_count) / catalogue maximum.
+    votes: number;
     diversity: number;
 }
 
@@ -26,6 +28,7 @@ export const DEFAULT_WEIGHTS: RecommendWeights = {
     tmdb: 0.20,
     era: 0.15,
     topRated: 0.05,
+    votes: 0.80,
     diversity: 0.20,
 };
 
@@ -204,6 +207,8 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
     const catalogAverage = ratedValues.length  ? ratedValues.reduce((sum, r) => sum + r, 0) / ratedValues.length : 6.8;
     const hasVotes = catalog.some(movie => Number(movie.vote_count) > 0);
     const tmdbScore = (movie: Movie) => hasVotes ? bayesianScore(Number(movie.rating), Number(movie.vote_count), catalogAverage) : Number(movie.rating) || 0;
+    const logVotes = (movie: Movie) => Math.log1p(Math.max(0, Number(movie.vote_count) || 0));
+    const maxLogVotes = Math.max(...catalog.map(logVotes), 1e-6);
 
 
     const scored = candidates.map(movie => {
@@ -223,6 +228,7 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
         const wr = tmdbScore(movie);
         const yearScore = Math.exp(-Math.abs((Number(movie.release_year) || 2000) - averageYear) / 20);
         const topRatedBonus = movie.is_top_rated ? 1 : 0;
+        const voteScore = logVotes(movie) / maxLogVotes;
         return {
             movie,
             genreSet,
@@ -232,7 +238,8 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
             negativeMetadataScore,
             wr,
             yearScore,
-            topRatedBonus
+            topRatedBonus,
+            voteScore
         };
     });
 
@@ -254,7 +261,8 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
             ) +
             w.tmdb * (item.wr / 10) +
             w.era * item.yearScore +
-            w.topRated * item.topRatedBonus
+            w.topRated * item.topRatedBonus +
+            w.votes * item.voteScore
         })).sort((a, b) => b.relevance - a.relevance);;
 
     const remaining = ranked.slice(0,Math.max(limit*5,100));

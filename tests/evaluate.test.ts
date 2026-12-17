@@ -92,14 +92,18 @@ interface Ranking {
     rank: (fold: Fold) => Movie[];
 }
 
+// Each configuration changes only the weights it lists; the rest come from DEFAULT_WEIGHTS.
 const weightConfigurations: RecommendWeights[] = [
-    { genre: 0.50, metadata: 0, tmdb: 0.15, era: 0.10, topRated: 0.05, diversity: 0.20 },
-    { genre: 0.35, metadata: 0, tmdb: 0.25, era: 0.15, topRated: 0.05, diversity: 0.20 },
-    { genre: 0.40, metadata: 0, tmdb: 0.20, era: 0.10, topRated: 0.10, diversity: 0.20 },
-    { genre: 0.45, metadata: 0, tmdb: 0.20, era: 0.10, topRated: 0.05, diversity: 0.20 },
-    { genre: 0.30, metadata: 0, tmdb: 0.25, era: 0.20, topRated: 0.05, diversity: 0.20 },
+    { ...DEFAULT_WEIGHTS, genre: 0.50, tmdb: 0.15, era: 0.10, topRated: 0.05 },
+    { ...DEFAULT_WEIGHTS, genre: 0.35, tmdb: 0.25, era: 0.15, topRated: 0.05 },
+    { ...DEFAULT_WEIGHTS, genre: 0.40, tmdb: 0.20, era: 0.10, topRated: 0.10 },
+    { ...DEFAULT_WEIGHTS, genre: 0.45, tmdb: 0.20, era: 0.10, topRated: 0.05 },
+    { ...DEFAULT_WEIGHTS, genre: 0.30, tmdb: 0.25, era: 0.20, topRated: 0.05 },
     DEFAULT_WEIGHTS,
 ];
+
+// Popularity-prior weights compared by cross-validation (V2's `votes` weight).
+const PRIOR_WEIGHTS = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0];
 
 const metadataSignals: { signal: MetadataSignal; present: (movie: Movie) => boolean }[] = [
     { signal: "director", present: movie => Boolean(movie.director) },
@@ -260,9 +264,13 @@ describe('Recommender evaluation', () => {
 
         if (USE_LIVE_CATALOG) return;
         const v2 = scores.get(V2)!;
-        const popular = scores.get(MOST_POPULAR)!;
-        expect(meanOf(v2, metric => metric.hitRate50)).toBeGreaterThan(meanOf(popular, metric => metric.hitRate50));
-        expect(meanOf(v2, metric => metric.ndcg50)).toBeGreaterThan(meanOf(popular, metric => metric.ndcg50));
+        for (const baseline of [MOST_POPULAR, MOST_VOTED]) {
+            const baselineScores = scores.get(baseline)!;
+            expect(meanOf(v2, metric => metric.hitRate50), `Hit@50 vs ${baseline.name}`)
+                .toBeGreaterThan(meanOf(baselineScores, metric => metric.hitRate50));
+            expect(meanOf(v2, metric => metric.ndcg50), `NDCG@50 vs ${baseline.name}`)
+                .toBeGreaterThan(meanOf(baselineScores, metric => metric.ndcg50));
+        }
     }, TEST_TIMEOUT_MS);
 
     it.skipIf(SCORE_FINAL_SET)('cross-validation: V2 weight configurations', () => {
@@ -274,6 +282,7 @@ describe('Recommender evaluation', () => {
                 TMDB: weights.tmdb,
                 Era: weights.era,
                 TopRated: weights.topRated,
+                Votes: weights.votes,
                 Diversity: weights.diversity,
                 "Hit@50": formatRate(metrics.map(metric => metric.hitRate50)),
                 "NDCG@50": formatRate(metrics.map(metric => metric.ndcg50)),
@@ -283,6 +292,17 @@ describe('Recommender evaluation', () => {
         console.log(`\n--- V2 weight configurations (cross-validation, mean ± SD over ${CV_SEEDS} seeds, %) ---`);
         console.table(Object.fromEntries(rows));
         expect(rows).toHaveLength(weightConfigurations.length);
+    }, TEST_TIMEOUT_MS);
+
+    it.skipIf(SCORE_FINAL_SET)('cross-validation: V2 popularity prior', () => {
+        const rows = PRIOR_WEIGHTS.map(votes => [
+            `votes ${votes.toFixed(1)}${votes === DEFAULT_WEIGHTS.votes ? " (default)" : ""}`,
+            summaryRow(score(evaluation.folds, v2Ranker({ weights: { votes } }))),
+        ] as const);
+
+        console.log(`\n--- V2 popularity prior: votes × log1p(vote_count) / catalogue max (cross-validation, mean ± SD over ${CV_SEEDS} seeds, %) ---`);
+        console.table(Object.fromEntries(rows));
+        expect(rows).toHaveLength(PRIOR_WEIGHTS.length);
     }, TEST_TIMEOUT_MS);
 
     it.skipIf(SCORE_FINAL_SET)('cross-validation: metadata signals', () => {
