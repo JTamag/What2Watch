@@ -17,13 +17,15 @@ A client-side movie discovery, recommendation, and tracking web application buil
 
 ### Personalised Recommendation Engine
 
-Generates personalised recommendations using your watchlist and watched history.
+Generates personalised recommendations using your ratings, watched history and watchlist. Each film's score is a weighted sum of the signals below (default weights in brackets); diversity is then applied while choosing the final order.
 
-- **Genre Affinity (40%):** Analyses your genre preferences using rating-derived weights from watched titles and a 2.5 weight for watchlist titles.
-- **TMDB Rating (20%):** Uses Bayesian shrinkage with TMDB vote counts so films with few votes do not dominate.
-- **Release-Era Proximity (15%):** Uses exponential decay to account for how closely a film's release year matches your preferred era.
-- **Top-Rated Bonus (5%):** Gives an additional boost to films included in the top-rated catalogue.
-- **Diversity (20%):** Applies genre-based maximal marginal relevance re-ranking.
+- **Genre Affinity (0.40):** Analyses your genre preferences using rating-derived weights from watched titles and a 2.5 weight for watchlist titles.
+- **Director & Cast (0.20):** Favours directors and top-five cast members from films you rated highly or saved to your watchlist, and penalises those from films you disliked; rarer names count for more.
+- **TMDB Rating (0.20):** Uses Bayesian shrinkage with TMDB vote counts so films with few votes do not dominate.
+- **Release-Era Proximity (0.15):** Uses exponential decay to account for how closely a film's release year matches your preferred era.
+- **Top-Rated Bonus (0.05):** Gives an additional boost to films included in the top-rated catalogue.
+- **Popularity Prior (0.80):** Favours widely seen films, scaled by the logarithm of their TMDB vote count.
+- **Diversity (0.20):** Applies genre-based maximal marginal relevance re-ranking.
 - **Smart Filtering:** Excludes films you have already watched.
 - **Taste Breakdown:** Highlights your leading genre preferences and matching tags on recommendation cards.
 - **Personalised Feed:** Shows up to 108 ranked recommendations, 36 per page.
@@ -39,6 +41,8 @@ Generates personalised recommendations using your watchlist and watched history.
 
 - User-rating-derived genre preferences and release-era preference.
 - Bayesian-adjusted TMDB ratings using vote counts.
+- Popularity prior from TMDB vote counts.
+- Director and cast matching, weighted by how rare each name is in the catalogue.
 - Configurable scoring weights.
 - MMR-style genre diversity re-ranking.
 - Explanations generated from the signals that affected each selected movie.
@@ -47,36 +51,59 @@ Each recommendation card shows up to three reasons, drawn from four signals: mat
 
 ### Evaluation Methodology
 
-The evaluation (`npm run eval`) uses a Letterboxd ratings and watchlist export (`tests/fixtures/`) and a frozen copy of the catalogue: `tests/fixtures/catalog-2026-11-13.json` is `public/data/movies.json` from 13 Nov 2026 (commit `ef61f9e`, 1,434 films). Freezing the catalogue keeps the results reproducible and stops the nightly data refresh from changing them.
+The evaluation uses a Letterboxd ratings and watchlist export (`tests/fixtures/`) and a frozen copy of the catalogue: `tests/fixtures/catalog-2026-12-17.json` is `public/data/movies.json` from 17 Dec 2026 (commit `054028b`, 3,538 films), the first snapshot with directors, cast and keywords. Freezing the catalogue keeps the results reproducible and stops the nightly data refresh from changing them. The earlier snapshot, `catalog-2026-11-13.json` (1,434 films, no metadata), is kept for the results published before.
 
-**50-seed evaluation** (primary comparison), repeated for seeds 1 to 50:
+Films rated 4.0 stars or higher (219 in this catalogue) are the positive targets. They are split once into two groups:
 
-1. Take the films rated 4.0 stars or higher as positive targets.
-2. Hide a random 20% of them as the test set.
-3. Remove the hidden films from watched films, ratings and the watchlist before building the profile, so nothing leaks.
-4. Rank the catalogue and measure `Hit Rate@50` (share of hidden films in the top 50), `Recall@100` and `NDCG@50`.
-5. Compare against a random ranking and a most-popular ranking that exclude the same watched and watchlist films.
+- **Final test set** (33 films): chosen by a seeded hash of each film's TMDB ID, so a film never changes group when the catalogue or the ratings export changes. These films never enter a profile, and they are scored once per finished change (`npm run eval:final`), never to choose between settings.
+- **Development set** (186 films): used for cross-validation and all tuning.
 
-**Weight tuning** (fixed split):
+**Cross-validation**, repeated for seeds 1 to 50:
 
-1. Hide 20% of the positive targets (34 films) with a fixed seed.
-2. Score six V2 weight configurations on an 80% tuning slice (27 films).
-3. Evaluate the best configuration and the defaults once on the remaining held-out slice (7 films).
+1. Hide a random 20% of the development films (37) as the test set.
+2. Build the profile from the remaining ratings and the watchlist. The hidden films and the final test set are removed from watched films, ratings and the watchlist, so nothing leaks, and final-set films are also left out of the catalogue.
+3. Rank the catalogue and measure `Hit Rate@50` (share of hidden films in the top 50), `Recall@100` and `NDCG@50`.
+4. Compare against a random ranking, a most-popular ranking (TMDB's `popularity`, a trending score) and a most-voted ranking (TMDB vote count), all excluding the same watched and watchlist films.
+5. Check popularity bias: the median vote count of each ranking's top 50, and Hit Rate@50 on the less-voted half of the liked films (fewer than 10,935 votes).
+
+`npm test`, which also runs on every deploy, checks that nothing leaks and that V2 beats both popularity baselines on Hit Rate@50 and NDCG@50. `npm run eval` adds the tuning tables.
 
 ### Recommendation Engine Benchmarks
 
-Mean ± standard deviation over 50 seeds, frozen 1,434-film catalogue:
+Cross-validation, mean ± standard deviation over 50 seeds, frozen 3,538-film catalogue:
 
 | Ranking | Taste Weighting | TMDB Scoring | Diversity | Hit Rate@50 | Recall@100 | NDCG@50 |
 |---|---|---|---|:---:|:---:|:---:|
-| Random | — | — | — | 5.0% ± 3.8% | 9.4% ± 4.5% | 4.6% ± 3.9% |
-| Most popular | — | — | — | 4.4% ± 3.6% | 13.8% ± 5.5% | 7.1% ± 5.9% |
-| **V1** | Flat weights (2.5 watchlist / 1.5 watched) | Raw score / 10 | None | **11.2% ± 4.7%** | 19.4% ± 5.7% | 9.2% ± 4.4% |
-| **V2** | Rating-derived weights | Bayesian shrinkage with vote count | MMR re-ranking | **17.2% ± 5.5%** | 27.6% ± 6.3% | 22.1% ± 7.6% |
+| Random | — | — | — | 1.6% ± 2.1% | 2.8% ± 2.6% | 1.3% ± 1.8% |
+| Most popular (TMDB popularity) | — | — | — | 11.1% ± 3.4% | 21.9% ± 5.5% | 9.1% ± 3.1% |
+| Most voted (vote count) | — | — | — | 25.0% ± 5.8% | 40.7% ± 6.5% | 23.8% ± 5.9% |
+| **V1** | Flat weights (2.5 watchlist / 1.5 watched) | Raw score / 10 | None | **3.6% ± 2.4%** | 8.3% ± 3.7% | 3.2% ± 2.4% |
+| **V2** | Rating-derived weights, director and cast | Bayesian shrinkage and vote-count prior | MMR re-ranking | **29.1% ± 5.4%** | 39.2% ± 6.2% | 37.4% ± 6.4% |
 
-**Weight tuning:** Config B (genre 0.35, TMDB 0.25, era 0.15, top-rated 0.05, diversity 0.20) scored highest on the tuning slice (33.3%, tied with Config C, against 29.6% for the defaults). On the held-out slice, Config B and the defaults both scored 14.3% (1 of 7 films), so the tuning gain did not carry over and the production defaults were kept. With only 7 held-out films this split cannot separate configurations reliably.
+**Popularity bias.** The liked films have a median of 10,935 TMDB votes:
 
-**Current catalogue:** `npm run eval:live` runs the same 50-seed evaluation on the live catalogue as a report only, without pass/fail checks. On 10 Dec 2026 (3,515 films), Hit Rate@50 fell to 4.2% for V1 and 6.2% for V2, and V2 trailed the most-popular baseline (10.3%). The live catalogue is about 2.5 times larger and changes daily, so these figures move. Improving V2 on the full catalogue is the next step.
+| Ranking | Median votes in top 50 | Hit Rate@50, less-voted half |
+|---|:---:|:---:|
+| Most popular (TMDB popularity) | 254 | 5.5% |
+| Most voted (vote count) | 21,212 | 0.0% |
+| V1 | 2,546 | 1.6% |
+| V2 | 9,436 | 14.7% |
+
+**V2 changes (Dec 2026)**, cross-validation on the same catalogue:
+
+| V2 version | Hit Rate@50 | NDCG@50 |
+|---|:---:|:---:|
+| Before the changes | 4.9% ± 3.1% | 4.6% ± 3.0% |
+| + popularity prior (weight 0.80) | 26.3% ± 5.8% | 30.9% ± 6.1% |
+| + director and cast (weight 0.20) | 29.1% ± 5.4% | 37.4% ± 6.4% |
+
+- **Popularity prior:** larger weights keep raising Hit Rate@50, so the weight is the largest whose top 50 is no more mainstream than the liked films (median votes no higher than theirs).
+- **Director and cast:** 0.20 scored best of the weights from 0.1 to 1.0. Adding keywords, alone or together with original language, lowered every score, because a film's ~20 keywords drown out its director and cast, so both are off by default.
+- **Final test set** (33 films, scored once): V2 reached 36.4% Hit Rate@50 and 35.3% NDCG@50, against 30.3% and 25.3% for the most-voted ranking. Director and cast did not change V2's Hit Rate@50 on this set (12 of 33 films either way); at about 3 points per film, it is too small to confirm a gain of this size.
+
+**Limitations:** all results come from one person's ratings. The hidden films are films that person chose to watch, which tend to be widely seen, so part of the popularity prior's gain comes from how the evaluation works; the less-voted column keeps this visible.
+
+**Current catalogue:** `npm run eval:live` runs the same evaluation on the live catalogue as a report only, without pass/fail checks. On 17 Dec 2026 the live catalogue was identical to the frozen snapshot, so the figures matched; they will drift as the catalogue changes daily.
 
 ### Surprise Me!
 
@@ -109,10 +136,10 @@ Mean ± standard deviation over 50 seeds, frozen 1,434-film catalogue:
 
 - **Python Scraper:** Builds the catalogue from TMDB's popular and top-rated lists (25 pages each), genre discovery sorted by vote count (12 pages per genre) and by popularity (8 pages per genre), a popularity-sorted long tail (30 pages), and the highest-rated films of each decade since 1930 (3 pages per decade).
 - **Catalogue Quality:** Requires at least 1,000 votes for top-rated results, 250 for genre discovery and 100 for the long-tail and decade pools. Skips movies without posters, deduplicates by TMDB ID, caps the catalogue at 5,000 movies, and fails instead of publishing fewer than 3,000.
-- **Metadata Enrichment:** Adds director, top five cast members, keywords and original language from TMDB's movie details. Details are cached by TMDB ID between runs, and each run fetches at most 500 uncached movies.
-- **Reliable Updates:** Reuses HTTP connections, retries rate-limit and server errors with backoff, validates every record, keeps the existing dataset if the new result is less than half its size, and writes updates atomically.
+- **Metadata Enrichment:** Adds director, top five cast members, keywords and original language from TMDB's movie details. Details are cached by TMDB ID between runs (the cache is kept even when a run fails), and each run fetches up to 5,000 uncached movies, so an empty cache refills in one run (about 8 minutes for 3,500 films).
+- **Reliable Updates:** Reuses HTTP connections, retries rate-limit and server errors with backoff, validates every record, fails if fewer than 90% of movies have a director, keeps the existing dataset if the new result is less than half its size, and writes updates atomically.
 - **Stable Output:** Sorts records by TMDB ID and leaves `public/data/movies.json` untouched when the generated content has not changed.
-- **GitHub Actions:** Refreshes `public/data/movies.json` daily at 06:00 UTC (manual runs are also supported), then triggers the deploy workflow, which typechecks, runs the tests, builds the site and publishes it to GitHub Pages.
+- **GitHub Actions:** Runs the scraper tests, then refreshes `public/data/movies.json` daily at 06:00 UTC (manual runs are also supported), then triggers the deploy workflow, which typechecks, runs the tests, builds the site and publishes it to GitHub Pages.
 
 ## Data Flow
 
@@ -150,7 +177,7 @@ Mean ± standard deviation over 50 seeds, frozen 1,434-film catalogue:
 |---|---|
 | Frontend | TypeScript (Strict), Vite, HTML5, CSS3 |
 | Validation | Zod |
-| Testing | Vitest |
+| Testing | Vitest, Python unittest |
 | Styling | CSS Variables, Flexbox, CSS Grid |
 | Data & Ingestion | Python 3, Requests, TMDB API |
 | Automation & CI/CD | GitHub Actions (Daily Scraper + Automated Build & Deploy) |
@@ -194,11 +221,15 @@ Open the printed URL (e.g. [http://localhost:5173/What2Watch/](http://localhost:
 # Run unit tests with Vitest
 npm test
 
-# Print the recommender evaluation on the frozen catalogue
+# Print the cross-validation and tuning tables on the frozen catalogue
 npm run eval
 
 # Same evaluation on the current catalogue (report only)
 npm run eval:live
+
+# Score the final test set, once per finished change (frozen / current catalogue)
+npm run eval:final
+npm run eval:live:final
 
 # Run strict TypeScript typecheck
 npm run typecheck
@@ -234,7 +265,13 @@ $env:TMDB_API_KEY = "your_api_key_here"
 python scraper/scraper.py
 ```
 
-The scraper skips movies without poster artwork, stops if the catalogue has fewer than 3,000 movies, and keeps the existing `public/data/movies.json` if a run produces fewer than half as many records as the current dataset. Do not commit API credentials to the repository.
+Run the scraper tests (no API key needed):
+
+```bash
+python -m unittest discover -s scraper -v
+```
+
+The scraper skips movies without poster artwork, stops if the catalogue has fewer than 3,000 movies or fewer than 90% of them have a director, and keeps the existing `public/data/movies.json` if a run produces fewer than half as many records as the current dataset. Do not commit API credentials to the repository.
 
 ## Credits & Attribution
 
