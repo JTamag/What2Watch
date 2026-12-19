@@ -134,12 +134,12 @@ Cross-validation, mean ± standard deviation over 50 seeds, frozen 3,538-film ca
 
 ### Automated Movie Dataset Pipeline
 
-- **Python Scraper:** Builds the catalogue from TMDB's popular and top-rated lists (25 pages each), genre discovery sorted by vote count (12 pages per genre) and by popularity (8 pages per genre), a popularity-sorted long tail (30 pages), and the highest-rated films of each decade since 1930 (3 pages per decade).
-- **Catalogue Quality:** Requires at least 1,000 votes for top-rated results, 250 for genre discovery and 100 for the long-tail and decade pools. Skips movies without posters, deduplicates by TMDB ID, caps the catalogue at 5,000 movies, and fails instead of publishing fewer than 3,000.
-- **Metadata Enrichment:** Adds director, top five cast members, keywords and original language from TMDB's movie details. Details are cached by TMDB ID between runs (the cache is kept even when a run fails), and each run fetches up to 5,000 uncached movies, so an empty cache refills in one run (about 8 minutes for 3,500 films).
+- **Python Scraper:** Builds the catalogue from TMDB's popular and top-rated lists (25 pages each), the 5,000 most-voted films overall (250 pages), genre discovery sorted by vote count (12 pages per genre) and by popularity (8 pages per genre), a popularity-sorted long tail (30 pages), and the highest-rated films of each decade since 1930 (3 pages per decade).
+- **Catalogue Quality:** Requires at least 1,000 votes for top-rated results, 250 for genre discovery and 100 for the long-tail and decade pools. Skips movies without posters, deduplicates by TMDB ID, caps the catalogue at 8,000 movies, and fails instead of publishing fewer than 3,000.
+- **Metadata Enrichment:** Adds director, top five cast members and original language from TMDB's movie details. Keywords are fetched and cached too, but left out of `movies.json` because the site does not use them. Details are cached by TMDB ID between runs (the cache is kept even when a run fails), and each run fetches up to 8,000 uncached movies, so an empty cache refills in one run (about 8 minutes for 3,500 films).
 - **Reliable Updates:** Reuses HTTP connections, retries rate-limit and server errors with backoff, validates every record, fails if fewer than 90% of movies have a director, keeps the existing dataset if the new result is less than half its size, and writes updates atomically.
 - **Stable Output:** Sorts records by TMDB ID and leaves `public/data/movies.json` untouched when the generated content has not changed.
-- **GitHub Actions:** Runs the scraper tests, then refreshes `public/data/movies.json` daily at 06:00 UTC (manual runs are also supported), then triggers the deploy workflow, which typechecks, runs the tests, builds the site and publishes it to GitHub Pages.
+- **GitHub Actions:** Runs the scraper tests, then refreshes `public/data/movies.json` daily at 06:00 UTC (manual runs are also supported), then triggers the deploy workflow, which typechecks, runs the unit and browser tests, builds the site and publishes it to GitHub Pages.
 
 ## Data Flow
 
