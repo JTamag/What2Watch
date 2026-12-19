@@ -14,7 +14,8 @@
     "eval": "vitest run tests/evaluate.test.ts --mode eval --silent=false",
     "eval:live": "vitest run tests/evaluate.test.ts --mode live --silent=false",
     "eval:final": "vitest run tests/evaluate.test.ts --mode final --silent=false",
-    "eval:live:final": "vitest run tests/evaluate.test.ts --mode live-final --silent=false"
+    "eval:live:final": "vitest run tests/evaluate.test.ts --mode live-final --silent=false",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -29,6 +30,7 @@
   },
   "homepage": "https://github.com/JTamag/What2Watch#readme",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
     "eslint": "^10.14.0",

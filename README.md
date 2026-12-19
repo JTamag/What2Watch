@@ -221,6 +221,9 @@ Open the printed URL (e.g. [http://localhost:5173/What2Watch/](http://localhost:
 # Run unit tests with Vitest
 npm test
 
+# Browser tests of the real user path (import, cards, recommendations); first run: npx playwright install chromium
+npm run test:e2e
+
 # Print the cross-validation and tuning tables on the frozen catalogue
 npm run eval
 
