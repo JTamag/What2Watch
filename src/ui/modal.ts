@@ -31,7 +31,7 @@ export function createModalController({ getUserData, onToggleWatchlist, onRate,o
                 ${movie.poster ? `<img class="modal-poster" src="${movie.poster}" alt="${movie.title} poster" onerror="this.style.display='none'">` : ""}
                 <div class="modal-info">
                     <div class="modal-title"></div>
-                    <div class="modal-meta"><span>${movie.release_year || "-"}</span>${formatTmdbScore(movie) ? `<span class="modal-rating">★ ${formatTmdbScore(movie)} / 10</span>` : `<span class="modal-rating modal-rating--none">Not yet rated</span>`}</div>
+                    <div class="modal-meta"><span>${movie.release_year || "-"}</span>${formatTmdbScore(movie) ? `<span class="modal-rating">★ ${formatTmdbScore(movie)} / 5</span>` : `<span class="modal-rating modal-rating--none">Not yet rated</span>`}</div>
                     <div class="modal-genres">${(movie.genres || []).map(genre => `<span class="modal-genre"></span>`).join("")}</div>
                     <p class="modal-overview"></p>
                     <div class="modal-reasons${reasons.length ? "" : " hidden"}">

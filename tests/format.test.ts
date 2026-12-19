@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { formatTmdbScore } from '../src/ui/format';
 
 describe('formatTmdbScore', () => {
-    it('formats a rated film to one decimal place', () => {
-        expect(formatTmdbScore({ rating: 7.65, vote_count: 1200 })).toBe('7.7');
-        expect(formatTmdbScore({ rating: 8, vote_count: 50 })).toBe('8.0');
+    it('converts the 10-point TMDB score to 5 points, to one decimal place', () => {
+        expect(formatTmdbScore({ rating: 8.6, vote_count: 1200 })).toBe('4.3');
+        expect(formatTmdbScore({ rating: 8, vote_count: 50 })).toBe('4.0');
+        expect(formatTmdbScore({ rating: 10, vote_count: 5 })).toBe('5.0');
     });
 
     it('returns null for a film with no votes', () => {
@@ -17,6 +18,6 @@ describe('formatTmdbScore', () => {
     });
 
     it('keeps low scores from films with few votes', () => {
-        expect(formatTmdbScore({ rating: 4.7, vote_count: 23 })).toBe('4.7');
+        expect(formatTmdbScore({ rating: 4.6, vote_count: 23 })).toBe('2.3');
     });
 });
