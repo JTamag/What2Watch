@@ -3,6 +3,7 @@
 Builds public/data/movies.json from three sources and enriches each movie with:
   1. /movie/popular
   2. /movie/top_rated (with a minimum vote count)
+  2b. /discover/movie overall, sorted by vote count (well-known films the genre pools miss)
   3. /discover/movie per genre, sorted by vote count (this is what adds breadth)
   4. /discover/movie popularity and vote-average pools
   5. /discover/movie decade pools for older and niche films
@@ -30,13 +31,14 @@ DETAILS_CACHE = "data/details-cache.json"
 POPULAR_PAGES = 25          # 20 movies per page
 TOP_RATED_PAGES = 25
 TOP_RATED_MIN_VOTES = 1000
+MOST_VOTED_PAGES = 250      # the 5,000 most-voted films overall, whatever their genre
 GENRE_PAGES = 12            # discover pages per genre
 GENRE_POPULARITY_PAGES = 8  # second genre pass for well-known titles
 GENRE_MIN_VOTES = 250       # keeps very obscure/low-signal titles out
 LONG_TAIL_PAGES = 30
 LONG_TAIL_MIN_VOTES = 100
 DECADE_PAGES = 3
-MAX_MOVIES = 5000           # hard cap on the final catalogue size
+MAX_MOVIES = 8000           # hard cap on the final catalogue size
 MIN_CATALOGUE_SIZE = 3000   # fail rather than silently publishing a severely thin catalogue
 MIN_DIRECTOR_SHARE = 0.9    # fail if fewer movies than this have a director after enrichment
 # Enrich at most this many uncached movies per run. Equal to MAX_MOVIES so an empty
@@ -46,6 +48,9 @@ MAX_DETAILS_CACHE_BYTES = 50 * 1024 * 1024
 MIN_EXPECTED_RATIO = 0.5    # abort if the new catalogue is < 50% of the old one
 REQUEST_DELAY = 0.05        # ~20 req/s at most, well under TMDB's soft ceiling
 DETAILS_CAST_LIMIT = 5
+# Kept in the details cache but not published: the site does not use them, and keywords
+# alone were about a quarter of movies.json.
+UNPUBLISHED_FIELDS = ("keywords",)
 
 
 def make_session():
@@ -132,6 +137,14 @@ def build_catalogue(session):
                    min_votes=TOP_RATED_MIN_VOTES),
         "is_top_rated",
     )
+
+    # The genre pools stop at the few hundred most-voted films per genre, which left out
+    # well-known films such as Zoolander, Phone Booth or Glass Onion.
+    most_voted = fetch_list(session, "/discover/movie", MOST_VOTED_PAGES, genres_map,
+                            sort_by="vote_count.desc", include_adult="false")
+    if most_voted:
+        print(f"Most-voted pool: {len(most_voted)} films, down to {most_voted[-1]['vote_count']} votes")
+    add(most_voted)
 
     # Page-major loop: if MAX_MOVIES truncates the list, every genre loses its
     # deepest pages equally instead of the last genres disappearing entirely.
@@ -390,8 +403,12 @@ def previous_count():
         return 0
 
 
+def published(movie):
+    return {key: value for key, value in movie.items() if key not in UNPUBLISHED_FIELDS}
+
+
 def save_movies(movies):
-    movies = sorted(movies, key=lambda m: m["id"])  # stable order = clean git diffs
+    movies = sorted((published(m) for m in movies), key=lambda m: m["id"])  # stable order = clean git diffs
     # One compact record per line: small file, still readable in git diffs.
     body = ",\n".join(json.dumps(m, ensure_ascii=False, separators=(",", ":")) for m in movies)
     text = f"[\n{body}\n]\n"

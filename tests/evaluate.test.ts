@@ -234,6 +234,8 @@ function prepareEvaluation(catalog: Movie[]) {
 
     return {
         catalog,
+        ratedMatched: ratedMovies.length,
+        ratedRows: parseCSV(ratingsCsv).slice(1).filter(row => row[1]).length,
         liked,
         devLiked,
         finalIds,
@@ -443,10 +445,11 @@ function metadataRow(coverage: string, metrics: EvalMetrics[]) {
 }
 
 function printHeader(title: string, evaluation: Evaluation) {
-    const { catalog, liked, devLiked, finalIds, folds, lessVotedThreshold } = evaluation;
+    const { catalog, ratedMatched, ratedRows, liked, devLiked, finalIds, folds, lessVotedThreshold } = evaluation;
     console.log("\n=================================================");
     console.log(` ${title}: ${CATALOG_LABEL}, ${catalog.length} films`);
     console.log("=================================================");
+    console.log(`Catalogue coverage: ${ratedMatched} of ${ratedRows} rated films matched (${(100 * ratedMatched / ratedRows).toFixed(1)}%)`);
     console.log(`Liked films (rated ${LIKED_RATING.toFixed(1)}+): ${liked.length} = ${devLiked.length} development + ${finalIds.size} final test set`);
     console.log(`Cross-validation: ${CV_SEEDS} seeds, ${folds[0]!.targets.length} development films hidden in each`);
     console.log(`Less-voted half: liked films with fewer than ${Math.round(lessVotedThreshold).toLocaleString("en-US")} TMDB votes`);

@@ -107,5 +107,11 @@ class ValidateCatalogueTest(unittest.TestCase):
         self.validate(self.make_movies(with_director=0.95))
 
 
+class PublishedFieldsTest(unittest.TestCase):
+    def test_keywords_stay_out_of_the_published_file(self):
+        movie = {"id": 1, "title": "Film", "keywords": ["heist"], "director": "Dana Director"}
+        self.assertEqual(scraper.published(movie), {"id": 1, "title": "Film", "director": "Dana Director"})
+
+
 if __name__ == "__main__":
     unittest.main()
