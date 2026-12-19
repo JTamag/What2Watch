@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+// Provider IDs per way of watching in Portugal (see public/data/providers.json).
+export const WatchOptionsSchema = z.object({
+    stream: z.array(z.number()).optional(),
+    rent: z.array(z.number()).optional(),
+    buy: z.array(z.number()).optional(),
+});
+
+export const ProviderSchema = z.object({ id: z.number(), name: z.string(), logo: z.string() });
+export const ProviderArraySchema = z.array(ProviderSchema);
+
 export const MovieSchema = z.object({
     id: z.number(),
     title: z.string(),
@@ -16,6 +26,7 @@ export const MovieSchema = z.object({
     director: z.string().nullable().optional(),
     cast: z.array(z.string()).optional(),
     original_language: z.string().optional(),
+    watch: WatchOptionsSchema.optional(),
 });
 
 export const MovieArraySchema = z.array(MovieSchema);
@@ -48,3 +59,5 @@ export interface PaginationState {
     options: Record<string, unknown>;
     controls: HTMLElement;
 }
+export type Provider = z.infer<typeof ProviderSchema>;
+export type WatchOptions = z.infer<typeof WatchOptionsSchema>;

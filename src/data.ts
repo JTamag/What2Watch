@@ -1,4 +1,4 @@
-import { MovieArraySchema } from "./types";
+import { MovieArraySchema, Provider, ProviderArraySchema } from "./types";
 
 export async function loadMovies(fetcher = fetch) {
     const response = await fetcher(`${import.meta.env.BASE_URL}data/movies.json`);
@@ -15,4 +15,16 @@ export async function loadMovies(fetcher = fetch) {
         movies: parsedMovies,
         byId: new Map(parsedMovies.map(movie => [movie.id, movie]))
     };
+}
+
+// Streaming services in Portugal. Optional: without it the site simply shows no logos.
+export async function loadProviders(fetcher = fetch): Promise<Map<number, Provider>> {
+    try {
+        const response = await fetcher(`${import.meta.env.BASE_URL}data/providers.json`);
+        if (!response.ok) return new Map();
+        const providers = ProviderArraySchema.parse(await response.json());
+        return new Map(providers.map(provider => [provider.id, provider]));
+    } catch {
+        return new Map();
+    }
 }

@@ -1,8 +1,10 @@
-import { Movie, UserData } from "../types";
+import { Movie, Provider, UserData } from "../types";
 import { formatTmdbScore } from "./format";
+import { renderWatchOptions } from "./watch";
 
-export function createModalController({ getUserData, onToggleWatchlist, onRate,onToggleWatched, isSettingsOpen, closeSettings }:{
+export function createModalController({ getUserData, getProviders, onToggleWatchlist, onRate,onToggleWatched, isSettingsOpen, closeSettings }:{
     getUserData: () => UserData;
+    getProviders: () => Map<number, Provider>;
     onToggleWatchlist: (movie: Movie) => void;
     onToggleWatched: (movie: Movie) => void;
     onRate: (movie: Movie, rating: number | undefined) => void;
@@ -38,6 +40,7 @@ export function createModalController({ getUserData, onToggleWatchlist, onRate,o
                         <div class="modal-reasons-title">Why this was recommended</div>
                         <ul class="modal-reasons-list"></ul>
                     </div>
+                    ${renderWatchOptions(movie, getProviders())}
                     <div class="modal-user-rating">
                         <span class="modal-user-rating-label">Your rating</span>
                         <div class="stars" id="modal-stars" aria-label="Your rating">${starsMarkup(userRating)}</div>

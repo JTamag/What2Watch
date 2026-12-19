@@ -1,4 +1,4 @@
-import { loadMovies } from "./data.js";
+import { loadMovies, loadProviders } from "./data.js";
 import { loadUserData, saveUserData, refreshSavedMovies } from "./storage.js";
 import { recommendV2, getTopGenres } from "./recommenders/recommender";
 import { parsePersonalData, mergePersonalData, exportPersonalData } from "./importers/default_importers.js";
@@ -7,9 +7,10 @@ import { createViews } from "./ui/views.js";
 import { createModalController } from "./ui/modal.js";
 import { initSettings } from "./ui/settings.js";
 import '../styling.css';
-import { Movie } from "./types";
+import { Movie, Provider } from "./types";
 
 let catalog: Movie[] = [];
+let providers = new Map<number, Provider>();  // streaming services in Portugal, by ID
 let userData = loadUserData();
 let views: ReturnType<typeof createViews>;
 
@@ -97,6 +98,7 @@ const settings = initSettings({
 
 const modal = createModalController({
     getUserData: () => userData,
+    getProviders: () => providers,
     onToggleWatchlist: toggleWatchlist,
     onToggleWatched: toggleWatched,
     onRate: rateMovie,
@@ -135,6 +137,8 @@ views = createViews({
 });
 
 views.init();
+
+loadProviders().then(loaded => { providers = loaded; });
 
 loadMovies()
     .then(data => {

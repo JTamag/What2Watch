@@ -113,5 +113,79 @@ class PublishedFieldsTest(unittest.TestCase):
         self.assertEqual(scraper.published(movie), {"id": 1, "title": "Film", "director": "Dana Director"})
 
 
+# Shape of a /movie/{id}/watch/providers response (fields we use).
+WATCH_RESPONSE = {
+    "results": {
+        "PT": {
+            "link": "https://www.themoviedb.org/movie/1/watch?locale=PT",
+            "flatrate": [{"provider_id": 8, "display_priority": 1}],
+            "free": [{"provider_id": 300, "display_priority": 0}],
+            "ads": [{"provider_id": 8, "display_priority": 1}],
+            "rent": [{"provider_id": 2, "display_priority": 2}, {"provider_id": 3, "display_priority": 1}],
+        },
+        "US": {"flatrate": [{"provider_id": 9, "display_priority": 0}]},
+    }
+}
+
+
+class ExtractWatchOptionsTest(unittest.TestCase):
+    def test_keeps_only_portugal_grouped_and_in_display_order(self):
+        self.assertEqual(
+            scraper.extract_watch_options(WATCH_RESPONSE),
+            {"stream": [300, 8], "rent": [3, 2]},
+        )
+
+    def test_film_not_available_in_portugal(self):
+        self.assertEqual(scraper.extract_watch_options({"results": {"US": {"buy": []}}}), {})
+
+
+class AddWatchOptionsTest(unittest.TestCase):
+    TODAY = scraper.date(2026, 12, 19)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache_path = os.path.join(tmp.name, "providers-cache.json")
+        with open(self.cache_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "1": {"fetched": "2026-12-18", "options": {"stream": [5]}},  # fresh
+                "2": {"fetched": "2026-12-01", "options": {"buy": [7]}},     # a week or more old
+            }, f)
+        for patcher in (
+            mock.patch.object(scraper, "PROVIDERS_CACHE", self.cache_path),
+            mock.patch.object(scraper, "tmdb_get", return_value=WATCH_RESPONSE),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_refreshes_only_old_or_missing_entries(self):
+        movies = [{"id": 1}, {"id": 2}, {"id": 3}]
+        with contextlib.redirect_stdout(io.StringIO()):
+            scraper.add_watch_options(session=None, movies=movies, today=self.TODAY)
+        self.assertEqual(scraper.tmdb_get.call_count, 2)  # films 2 and 3
+        self.assertEqual(movies[0]["watch"], {"stream": [5]})
+        self.assertEqual(movies[1]["watch"], {"stream": [300, 8], "rent": [3, 2]})
+        with open(self.cache_path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["3"]["fetched"], "2026-12-19")
+
+    def test_keeps_the_previous_entry_when_a_request_fails(self):
+        scraper.tmdb_get.side_effect = scraper.requests.HTTPError("404")
+        movies = [{"id": 2}]
+        with contextlib.redirect_stdout(io.StringIO()):
+            scraper.add_watch_options(session=None, movies=movies, today=self.TODAY)
+        self.assertEqual(movies[0]["watch"], {"buy": [7]})
+
+
+class RegionProvidersTest(unittest.TestCase):
+    def test_lists_only_providers_used_by_the_catalogue(self):
+        response = {"results": [
+            {"provider_id": 8, "provider_name": "Netflix", "logo_path": "/n.jpg"},
+            {"provider_id": 9, "provider_name": "Unused", "logo_path": "/u.jpg"},
+        ]}
+        with mock.patch.object(scraper, "tmdb_get", return_value=response):
+            providers = scraper.region_providers(None, [{"id": 1, "watch": {"stream": [8]}}, {"id": 2}])
+        self.assertEqual(providers, [{"id": 8, "name": "Netflix", "logo": "https://image.tmdb.org/t/p/w92/n.jpg"}])
+
+
 if __name__ == "__main__":
     unittest.main()

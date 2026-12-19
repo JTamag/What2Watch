@@ -8,6 +8,9 @@ Builds public/data/movies.json from three sources and enriches each movie with:
   4. /discover/movie popularity and vote-average pools
   5. /discover/movie decade pools for older and niche films
 
+It also records where each film can be streamed, rented or bought in Portugal
+(/movie/{id}/watch/providers; availability data by JustWatch).
+
 Detail responses are cached by TMDB ID so later runs only fetch new movies.
 """
 import json
@@ -15,7 +18,7 @@ import math
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -26,6 +29,13 @@ BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_URL = "https://image.tmdb.org/t/p/w500"
 OUTPUT = "public/data/movies.json"
 DETAILS_CACHE = "data/details-cache.json"
+PROVIDERS_CACHE = "data/providers-cache.json"
+PROVIDERS_OUTPUT = "public/data/providers.json"
+PROVIDER_LOGO_URL = "https://image.tmdb.org/t/p/w92"
+WATCH_REGION = "PT"
+WATCH_MAX_AGE_DAYS = 7      # availability changes, so each film is re-checked weekly
+# TMDB's categories, grouped as the site shows them (subscription, free and with-ads all count as streaming).
+WATCH_KINDS = {"stream": ("flatrate", "free", "ads"), "rent": ("rent",), "buy": ("buy",)}
 
 # ---- Tuning knobs -------------------------------------------------------
 POPULAR_PAGES = 25          # 20 movies per page
@@ -234,6 +244,97 @@ def save_details_cache(cache):
     os.replace(tmp, DETAILS_CACHE)
 
 
+def load_providers_cache():
+    try:
+        with open(PROVIDERS_CACHE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_providers_cache(cache):
+    os.makedirs(os.path.dirname(PROVIDERS_CACHE), exist_ok=True)
+    tmp = PROVIDERS_CACHE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f, separators=(",", ":"), sort_keys=True)
+    os.replace(tmp, PROVIDERS_CACHE)
+
+
+def extract_watch_options(response, region=WATCH_REGION):
+    """Provider IDs per kind (stream/rent/buy) for one region, in TMDB's display order."""
+    offers = (response.get("results") or {}).get(region) or {}
+    options = {}
+    for kind, categories in WATCH_KINDS.items():
+        providers = [p for category in categories for p in offers.get(category) or [] if "provider_id" in p]
+        providers.sort(key=lambda p: p.get("display_priority", 999))
+        ids = list(dict.fromkeys(p["provider_id"] for p in providers))
+        if ids:
+            options[kind] = ids
+    return options
+
+
+def needs_refresh(entry, today):
+    try:
+        return (today - date.fromisoformat(entry["fetched"])).days >= WATCH_MAX_AGE_DAYS
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def add_watch_options(session, movies, today=None):
+    """Adds a `watch` field to films available in WATCH_REGION, refreshing entries older than a week."""
+    today = today or date.today()
+    cache = load_providers_cache()
+    stale = [movie for movie in movies if needs_refresh(cache.get(str(movie["id"])), today)]
+    print(f"Watch options cache: {len(cache)} entries; refreshing {len(stale)} this run.")
+
+    for index, movie in enumerate(stale, start=1):
+        try:
+            response = tmdb_get(session, f"/movie/{movie['id']}/watch/providers")
+        except requests.RequestException as error:
+            print(f"Watch options for {movie['id']} failed ({error}); keeping the previous entry.")
+            continue
+        cache[str(movie["id"])] = {"fetched": today.isoformat(), "options": extract_watch_options(response)}
+        if index % 500 == 0 or index == len(stale):
+            save_providers_cache(cache)
+            print(f"Watch options progress: {index}/{len(stale)}")
+
+    for movie in movies:
+        options = (cache.get(str(movie["id"])) or {}).get("options")
+        if options:
+            movie["watch"] = options
+    available = sum(1 for movie in movies if "watch" in movie)
+    print(f"Watch options: {available} of {len(movies)} films available in {WATCH_REGION}")
+    return movies
+
+
+def region_providers(session, movies):
+    """Name and logo of every provider that at least one catalogue film uses."""
+    used = {pid for movie in movies for ids in movie.get("watch", {}).values() for pid in ids}
+    data = tmdb_get(session, "/watch/providers/movie", watch_region=WATCH_REGION)
+    providers = [
+        {"id": p["provider_id"], "name": p["provider_name"], "logo": PROVIDER_LOGO_URL + p["logo_path"]}
+        for p in data.get("results", [])
+        if p.get("provider_id") in used and p.get("logo_path")
+    ]
+    return sorted(providers, key=lambda p: p["id"])
+
+
+def save_providers(providers):
+    text = json.dumps(providers, ensure_ascii=False, separators=(",", ":")) + "\n"
+    try:
+        with open(PROVIDERS_OUTPUT, encoding="utf-8") as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    tmp = PROVIDERS_OUTPUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, PROVIDERS_OUTPUT)
+    print(f"Saved {len(providers)} providers to {PROVIDERS_OUTPUT}")
+
+
 def is_raw_details(details):
     """True for a TMDB details response, False for metadata already extracted from one."""
     return "credits" in details or isinstance(details.get("keywords"), dict)
@@ -437,6 +538,7 @@ def main():
     movies = build_catalogue(session)
     enrich_catalogue(session, movies)
     validate_catalogue(movies)  # after enrichment, so it can check metadata coverage
+    add_watch_options(session, movies)
     print_coverage(movies)
 
     old = previous_count()
@@ -444,6 +546,7 @@ def main():
         sys.exit(f"Refusing to overwrite: got {len(movies)} movies, previously {old}")
 
     save_movies(movies)
+    save_providers(region_providers(session, movies))
 
 
 if __name__ == "__main__":

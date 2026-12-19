@@ -76,3 +76,17 @@ test("films saved before the catalogue gained new fields are refreshed", async (
     expect(saved.vote_count).toBeGreaterThan(0);
     expect(saved.director).toBeTruthy();
 });
+
+test("a film pop-up shows where to watch, and Settings credits TMDB and JustWatch", async ({ page }) => {
+    await page.goto("./");
+    await page.locator("#popular-grid .card .card-title").first().click();
+    await expect(page.locator("#modal-body .modal-watch-title")).toHaveText("Where to watch in Portugal");
+    await expect(page.locator("#modal-body .modal-watch-credit")).toHaveText("Streaming data by JustWatch");
+
+    await page.click("#modal-close");
+    await page.click("#settings-btn");
+    const credits = page.locator(".setting-credits");
+    await expect(credits).toContainText("This product uses the TMDB API but is not endorsed or certified by TMDB.");
+    await expect(credits).toContainText("JustWatch");
+    await expect(credits.locator('img[alt="TMDB"]')).toBeVisible();
+});

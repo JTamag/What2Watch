@@ -3,5 +3,6 @@ __pycache__/
 node_modules/
 dist/
 data/details-cache.json
+data/providers-cache.json
 test-results/
 playwright-report/
