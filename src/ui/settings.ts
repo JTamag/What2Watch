@@ -7,10 +7,14 @@ export function initSettings({ getUserData, onImport, onExport }:{
 }) {
     const overlay = document.getElementById("settings-overlay")!;
 
-    function open() {
+    function updateCounts() {
         const data = getUserData();
         document.getElementById("watched-count")!.textContent = `Watched: ${data.watched.length} films`;
         document.getElementById("watchlist-count")!.textContent = `Watchlist: ${data.watchlist.length} films`;
+    }
+
+    function open() {
+        updateCounts();
         overlay.classList.remove("hidden");
         document.body.style.overflow = "hidden";
     }
@@ -46,5 +50,5 @@ export function initSettings({ getUserData, onImport, onExport }:{
         target.value = "";
     });
 
-    return { open, close, isOpen: () => !overlay.classList.contains("hidden") };
+    return { open, close, updateCounts, isOpen: () => !overlay.classList.contains("hidden") };
 }

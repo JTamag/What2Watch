@@ -1,5 +1,5 @@
 import { loadMovies } from "./data.js";
-import { loadUserData, saveUserData } from "./storage.js";
+import { loadUserData, saveUserData, refreshSavedMovies } from "./storage.js";
 import { recommendV2, getTopGenres } from "./recommenders/recommender";
 import { parsePersonalData, mergePersonalData, exportPersonalData } from "./importers/default_importers.js";
 import { importLetterboxdCSV } from "./importers/letterboxd.js";
@@ -66,8 +66,10 @@ async function importFile(file: File) {
             if(result.ratings){
                 userData.ratings = {...userData.ratings, ...result.ratings};
             }
+            userData = refreshSavedMovies(userData, catalog);
             save();
             refresh();
+            settings.updateCounts();
             const unmatched = result.unmatchedTitles.length
                 ? `\n\nUnmatched titles:\n${result.unmatchedTitles.join("\n")}`
                 : "";
@@ -76,9 +78,10 @@ async function importFile(file: File) {
         }
 
         const incoming = parsePersonalData(text);
-        userData = mergePersonalData(userData, incoming);
+        userData = refreshSavedMovies(mergePersonalData(userData, incoming), catalog);
         save();
         refresh();
+        settings.updateCounts();
         alert("Data imported successfully!");
     } catch (error) {
         console.error("Import failed:", error);
@@ -136,6 +139,8 @@ views.init();
 loadMovies()
     .then(data => {
         catalog = data.movies;
+        userData = refreshSavedMovies(userData, catalog);
+        save();
         views.renderSection("popular");
     })
     .catch(error => {

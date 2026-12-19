@@ -30,8 +30,11 @@ export function renderMovieGrid(grid: HTMLElement, movies: MovieWithReasons[], {
         const matchedGenres = (movie.genres || []).filter(genre => topGenres.includes(genre));
         const score = formatTmdbScore(movie);
         const ratingMarkup = score ? `<span class="card-rating">★ ${score}</span>` : `<span class="card-rating card-rating--none">Not yet rated</span>`;
+        const userRating = data.ratings?.[movie.id];
+        const userRatingMarkup = userRating === undefined ? "" : `<div class="card-user-rating" title="Your rating">You ★ ${userRating}</div>`;
         card.innerHTML = `
             <img src="${movie.poster || ""}" alt="${movie.title} poster" loading="lazy" onerror="this.style.display='none'">
+            ${userRatingMarkup}
             <div class="card-content">
                 ${rank}
                 <div class="card-title"></div>

@@ -286,6 +286,17 @@ section { margin-bottom: 52px; }
   color: var(--accent);
   font-weight: 500;
 }
+.card-user-rating {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #f5c518;
+  font-size: 12px;
+  font-weight: 500;
+}
 .card-rating--none,
 .modal-rating--none {
   color: var(--muted);

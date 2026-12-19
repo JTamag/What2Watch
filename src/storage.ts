@@ -65,6 +65,15 @@ export function mergeById(existing: Movie[] = [], incoming: Movie[] = []) {
     return merged;
 }
 
+// Saved films are copies taken when each film was added, so they miss fields added to the
+// catalogue later (vote counts, director, cast). Swap each one for the current catalogue
+// version; a film no longer in the catalogue keeps its saved copy.
+export function refreshSavedMovies(userData: UserData, catalog: Movie[]): UserData {
+    const current = new Map(catalog.map(movie => [movie.id, movie]));
+    const refresh = (movies: Movie[]) => movies.map(movie => current.get(movie.id) ?? movie);
+    return { ...userData, watchlist: refresh(userData.watchlist), watched: refresh(userData.watched) };
+}
+
 export function createEmptyUserData() {
     return emptyUserData();
 }
