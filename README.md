@@ -20,8 +20,8 @@ A client-side movie discovery, recommendation, and tracking web application buil
 
 Generates personalised recommendations using your ratings, watched history and watchlist. Each film's score is a weighted sum of the signals below (default weights in brackets); diversity is then applied while choosing the final order.
 
-- **Genre Affinity (0.40):** Analyses your genre preferences using rating-derived weights from watched titles and a 2.5 weight for watchlist titles.
-- **Director & Cast (0.20):** Favours directors and top-five cast members from films you rated highly or saved to your watchlist, and penalises those from films you disliked; rarer names count for more.
+- **Genre Affinity (0.40):** Analyses your genre preferences using rating-derived weights from watched titles and a 2.5 weight for watchlist titles. A watched film you have not rated counts as a mild like (1.0, the same as a 3-star rating).
+- **Director & Cast (0.20):** Favours directors and top-five cast members from films you liked (rated highly, watched without a rating, or saved to your watchlist), and penalises those from films you disliked; rarer names count for more.
 - **TMDB Rating (0.20):** Uses Bayesian shrinkage with TMDB vote counts so films with few votes do not dominate.
 - **Release-Era Proximity (0.15):** Uses exponential decay to account for how closely a film's release year matches your preferred era.
 - **Top-Rated Bonus (0.05):** Gives an additional boost to films included in the top-rated catalogue.

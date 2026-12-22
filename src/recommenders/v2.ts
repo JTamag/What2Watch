@@ -1,7 +1,11 @@
 import { Movie, UserData } from "../types";
 
+// A watched film without a rating counts as a mild like: as much as a 3-star rating,
+// less than a high rating or a watchlist save.
+export const UNRATED_WATCHED_WEIGHT = 1.0;
+
 export function getRatingWeight(rating:number | undefined): number{
-    if(rating === undefined || Number.isNaN(rating)) return 0;
+    if(rating === undefined || Number.isNaN(rating)) return UNRATED_WATCHED_WEIGHT;
 
     if (rating >= 4.5) return 3.5;   // loved
     if (rating >= 4.0) return 2.5;   // liked

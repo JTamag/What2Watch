@@ -155,7 +155,21 @@ describe('getTopGenres', () => {
             expect(results[0]?.id).toBe(action.id);
         });
 
-        it('does not treat unrated watched films as positive preferences', () => {
+        it('counts unrated watched films as a like', () => {
+            const horror = makeMovie({ id: 73, genres: ['Horror'] });
+            const drama = makeMovie({ id: 74, genres: ['Drama'] });
+            const userData = {
+                version: 1 as const,
+                watched: [makeMovie({ id: 75, genres: ['Horror'] }), makeMovie({ id: 76, genres: ['Horror'] })],
+                watchlist: [],
+                ratings: {},
+            };
+
+            const results = recommendV2([drama, horror], userData, { limit: 2 });
+            expect(results[0]?.id).toBe(horror.id);
+        });
+
+        it('counts unrated watched films less than a watchlist save', () => {
             const action = makeMovie({ id: 60, genres: ['Action'] });
             const drama = makeMovie({ id: 61, genres: ['Drama'] });
             const userData = {
@@ -167,6 +181,20 @@ describe('getTopGenres', () => {
 
             const results = recommendV2([action, drama], userData, { limit: 2 });
             expect(results[0]?.id).toBe(drama.id);
+        });
+
+        it('counts unrated watched films less than a high rating', () => {
+            const action = makeMovie({ id: 77, genres: ['Action'] });
+            const comedy = makeMovie({ id: 78, genres: ['Comedy'] });
+            const userData = {
+                version: 1 as const,
+                watched: [makeMovie({ id: 79, genres: ['Action'] }), makeMovie({ id: 80, genres: ['Comedy'] })],
+                watchlist: [],
+                ratings: { 80: 4 },
+            };
+
+            const results = recommendV2([action, comedy], userData, { limit: 2 });
+            expect(results[0]?.id).toBe(comedy.id);
         });
 
         it('penalizes genres associated with low personal ratings', () => {
