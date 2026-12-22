@@ -14,6 +14,7 @@ A client-side movie discovery, recommendation, and tracking web application buil
 - **Top Rated:** Explore highly rated films ranked by TMDB score, with a minimum vote-count threshold.
 - **Movie Cards:** View posters, release years, ratings, genres, and quick-action buttons.
 - **Movie Details:** Open a detailed modal with movie metadata, overviews, and ratings, with support for Escape-key and backdrop-click dismissal.
+- **Phone Layout:** On narrow screens the header splits into two rows, posters show two to a row and the film pop-up stacks, so the whole page fits the screen.
 - **Where to Watch in Portugal:** The film pop-up shows which services stream, rent or sell the film in Portugal, with a link to all options (availability data by JustWatch, through TMDB).
 
 ### Personalised Recommendation Engine
@@ -223,7 +224,7 @@ Open the printed URL (e.g. [http://localhost:5173/What2Watch/](http://localhost:
 # Run unit tests with Vitest
 npm test
 
-# Browser tests of the real user path (import, cards, recommendations); first run: npx playwright install chromium
+# Browser tests of the real user path (import, cards, recommendations, phone layout); first run: npx playwright install chromium
 npm run test:e2e
 
 # Print the cross-validation and tuning tables on the frozen catalogue

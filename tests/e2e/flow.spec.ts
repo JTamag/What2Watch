@@ -90,3 +90,25 @@ test("a film pop-up shows where to watch, and Settings credits TMDB and JustWatc
     await expect(credits).toContainText("JustWatch");
     await expect(credits.locator('img[alt="TMDB"]')).toBeVisible();
 });
+
+test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test("the page fits the screen and every control can be reached", async ({ page }) => {
+        await page.goto("./");
+        await expect(page.locator("#popular-grid .card").first()).toBeVisible();
+
+        // A phone widens the page to fit anything that sticks out, so both stay at 390 only if nothing does.
+        expect(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth])).toEqual([390, 390]);
+        const controls = ["#settings-btn", "#search-input", "#recommend-btn", "#surprise-btn"].map(selector => page.locator(selector));
+        controls.push(...await page.locator(".nav-btn").all());
+        for (const control of controls) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+        }
+
+        // The film pop-up opens above the sticky header, so its close button can be tapped.
+        await page.locator("#popular-grid .card .card-title").first().tap();
+        await page.locator("#modal-close").tap({ timeout: 5_000 });
+        await expect(page.locator("#modal-overlay")).toBeHidden();
+    });
+});

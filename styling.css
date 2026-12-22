@@ -348,6 +348,7 @@ section { margin-bottom: 52px; }
 #modal-overlay {
   display : flex;
   position: fixed;
+  z-index: 200; /* above the sticky header, which would hide the close button */
   align-items: center;
   justify-content: center;
   padding : 22px;
@@ -543,6 +544,7 @@ section { margin-bottom: 52px; }
 #settings-overlay {
   display: flex;
   position: fixed;
+  z-index: 200;
   align-items: center;
   justify-content: center;
   padding : 22px;
@@ -699,3 +701,111 @@ section { margin-bottom: 52px; }
 .star { position: relative; display: inline-block; color: #555; }
 .star-fill { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; color: #f5c518; pointer-events: none; }
 .link-button { background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; opacity: .7; }
+
+/* ── Tablets and phones ── */
+/* The one-row header needs about 925px, so below that it splits into two rows:
+   logo, search and settings on top, the section buttons underneath. */
+@media (max-width: 960px) {
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px 12px;
+    padding: 10px 20px;
+  }
+  .search-bar {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .search-bar input {
+    width: 100%;
+    max-width: 320px;
+  }
+  #settings-btn { margin-left: 0; }
+  nav {
+    order: 1;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+  .nav-btn {
+    flex: 1 0 auto;
+    white-space: nowrap;
+  }
+  main { padding: 24px 20px 60px; }
+}
+
+/* ── Phones ── */
+@media (max-width: 600px) {
+  :root { --card-w: 130px; }
+
+  header { padding: 8px 12px; }
+  .logo { font-size: 22px; letter-spacing: 2px; }
+  .search-bar input { padding: 7px 10px; }
+  .nav-btn {
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    padding: 6px 4px;
+  }
+
+  main { padding: 16px 12px 48px; }
+
+  .recommend-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+    margin-bottom: 28px;
+  }
+  .recommend-actions { flex-wrap: wrap; }
+  #recommend-btn,
+  #surprise-btn {
+    flex: 1 1 auto;
+    padding: 10px 14px;
+  }
+
+  section { margin-bottom: 36px; }
+  .grid { gap: 12px; }
+  .card-actions {
+    gap: 6px;
+    padding: 0 8px 8px;
+  }
+  .card-actions button {
+    font-size: 11px;
+    letter-spacing: 0;
+    padding: 4px 2px;
+  }
+
+  /* Page numbers on the first row, Previous / page count / Next on the second. */
+  .pagination {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pagination .page-numbers {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .pagination button { padding: 8px 12px; }
+
+  #modal-overlay,
+  #settings-overlay { padding: 12px; }
+  #modal,
+  #settings-modal {
+    margin-top: 0;
+    max-height: 90vh;
+    padding: 20px 16px;
+  }
+  #settings-modal { overflow-y: auto; }
+  .modal-layout {
+    flex-direction: column;
+    gap: 0;
+  }
+  .modal-poster {
+    width: min(60%, 220px);
+    align-self: center;
+  }
+  .modal-title { font-size: 28px; }
+  .modal-meta { flex-wrap: wrap; }
+  .modal-actions { flex-wrap: wrap; }
+  .modal-actions button { padding: 10px 12px; }
+  .setting-stats { flex-wrap: wrap; }
+}
