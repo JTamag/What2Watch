@@ -13,6 +13,8 @@ let catalog: Movie[] = [];
 let providers = new Map<number, Provider>();  // streaming services in Portugal, by ID
 let userData = loadUserData();
 let views: ReturnType<typeof createViews>;
+// The Recommendations switch: off shows films you have not saved, on ranks your watchlist.
+let rankWatchlist = false;
 
 function save() {
     saveUserData(userData);
@@ -107,12 +109,26 @@ const modal = createModalController({
 });
 
 function showRecommendations() {
-    if (!userData.watchlist.length && !userData.watched.length) {
-        views.showRecommendationsEmpty("Add films to your Watchlist or mark films as watched to get personalised recommendations.");
+    if (rankWatchlist) {
+        if (!userData.watchlist.length) {
+            views.showRecommendationsEmpty("Your watchlist is empty. Save films to it and they'll be ranked here.", true);
+            return;
+        }
+        if (!userData.watched.length) {
+            views.showRecommendationsEmpty("Mark films as watched or rate them, so your watchlist can be ranked by your taste.", true);
+            return;
+        }
+        // Your taste here comes from watched films only, as in the ranking itself.
+        const results = recommendV2(catalog, userData, { watchlistOnly: true, limit: userData.watchlist.length });
+        views.showRecommendations(results, getTopGenres({ ...userData, watchlist: [] }), true);
         return;
     }
-    const results = recommendV2(catalog, userData, { limit: 36 * 3 });
-    views.showRecommendations(results, getTopGenres(userData));
+    if (!userData.watchlist.length && !userData.watched.length) {
+        views.showRecommendationsEmpty("Add films to your Watchlist or mark films as watched to get personalised recommendations.", false);
+        return;
+    }
+    const results = recommendV2(catalog, userData, { limit: 36 * 3, excludeWatchlist: true });
+    views.showRecommendations(results, getTopGenres(userData), false);
 }
 
 function surpriseMe() {
@@ -133,6 +149,10 @@ views = createViews({
     onToggleWatched: toggleWatched,
     onOpenMovie: (movie: Movie) => modal.open(movie),
     onRecommendations: showRecommendations,
+    onWatchlistSwitch: (on: boolean) => {
+        rankWatchlist = on;
+        showRecommendations();
+    },
     onSurprise: surpriseMe
 });
 

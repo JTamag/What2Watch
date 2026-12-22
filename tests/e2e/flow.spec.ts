@@ -91,6 +91,34 @@ test("a film pop-up shows where to watch, and Settings credits TMDB and JustWatc
     await expect(credits.locator('img[alt="TMDB"]')).toBeVisible();
 });
 
+test("recommendations leave out the watchlist until the switch ranks it instead", async ({ page }) => {
+    await page.goto("./");
+    await expect(page.locator("#popular-grid .card").first()).toBeVisible();
+    await page.click("#settings-btn");
+    await page.setInputFiles("#import-input", "tests/fixtures/ratings.csv");
+    await expect(page.locator("#watched-count")).not.toHaveText("Watched: 0 films");
+    await page.setInputFiles("#import-input", "tests/fixtures/watchlist.csv");
+    await expect(page.locator("#watchlist-count")).not.toHaveText("Watchlist: 0 films");
+    await page.click("#settings-close");
+
+    const title = page.locator("#recommendations-section .section-title");
+    const cards = page.locator("#recommendations-grid .card");
+    await page.click("#recommend-btn");
+    await expect(title).toHaveText("Recommended for You");
+    await expect(cards.nth(35)).toBeVisible();
+    await expect(cards.locator(".watchlist-btn.active")).toHaveCount(0);
+
+    await page.locator("label.switch").click();
+    await expect(page.locator("#watchlist-switch")).toBeChecked();
+    await expect(title).toHaveText("Your Watchlist, Ranked for You");
+    await expect(cards.nth(35)).toBeVisible();
+    await expect(cards.locator(".watchlist-btn:not(.active)")).toHaveCount(0);
+
+    await page.locator("label.switch").click();
+    await expect(title).toHaveText("Recommended for You");
+    await expect(cards.locator(".watchlist-btn.active")).toHaveCount(0);
+});
+
 test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

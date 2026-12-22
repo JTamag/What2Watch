@@ -28,9 +28,10 @@ Generates personalised recommendations using your ratings, watched history and w
 - **Top-Rated Bonus (0.05):** Gives an additional boost to films included in the top-rated catalogue.
 - **Popularity Prior (0.80):** Favours widely seen films, scaled by the logarithm of their TMDB vote count.
 - **Diversity (0.20):** Applies genre-based maximal marginal relevance re-ranking.
-- **Smart Filtering:** Excludes films you have already watched.
+- **Smart Filtering:** Excludes films you have already watched or saved to your watchlist, the same films the evaluation below leaves out.
 - **Taste Breakdown:** Highlights your leading genre preferences and matching tags on recommendation cards.
 - **Personalised Feed:** Shows up to 108 ranked recommendations, 36 per page.
+- **Watchlist Switch:** Shows your whole watchlist instead, ranked by how well each film fits you. The taste profile then comes from your watched films and ratings only, so a saved film does not count towards its own score.
 
 ## Recommendation Algorithm
 
@@ -49,7 +50,7 @@ Generates personalised recommendations using your ratings, watched history and w
 - MMR-style genre diversity re-ranking.
 - Explanations generated from the signals that affected each selected movie.
 
-Each recommendation card shows up to three reasons, drawn from four signals: matching genres, a strong adjusted TMDB rating, diversity relative to earlier selections, and watchlist membership.
+Each recommendation card shows up to three reasons, drawn from three signals: matching genres, a strong adjusted TMDB rating, and diversity relative to earlier selections.
 
 ### Evaluation Methodology
 

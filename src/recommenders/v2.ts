@@ -46,6 +46,9 @@ export interface RecommendOptions {
     limit?: number;
     weights?: Partial<RecommendWeights>;
     excludeWatchlist?: boolean;
+    // Rank only the watchlist. The taste profile then leaves the watchlist out, so a saved
+    // film does not count towards its own score.
+    watchlistOnly?: boolean;
     metadataSignals?: MetadataSignal[];
 }
 
@@ -194,20 +197,25 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
     const {
         limit = 36,
         excludeWatchlist = false,
+        watchlistOnly = false,
         metadataSignals = DEFAULT_METADATA_SIGNALS
     } = options;
     const w: RecommendWeights = { ...DEFAULT_WEIGHTS, ...options.weights };
 
-    const { positiveGenres, negativeGenres, averageYear } = buildTasteProfile(userData);
-    const metadataProfile = buildMetadataProfile(userData, metadataSignals);
+    const profileData = watchlistOnly ? { ...userData, watchlist: [] } : userData;
+    const { positiveGenres, negativeGenres, averageYear } = buildTasteProfile(profileData);
+    const metadataProfile = buildMetadataProfile(profileData, metadataSignals);
     const metadataIdf = buildMetadataIdf(catalog, metadataSignals);
 
     const watchedIds = new Set((userData.watched || []).map(movie => movie.id));
     const watchlistIds = new Set((userData.watchlist || []).map(movie => movie.id));
-    const candidates = catalog.filter(movie =>
-        !watchedIds.has(movie.id) &&
-        (!excludeWatchlist || !watchlistIds.has(movie.id))
-    );
+    // The watchlist is taken from userData, so saved films that have left the catalogue are ranked too.
+    const candidates = watchlistOnly
+        ? (userData.watchlist || []).filter(movie => !watchedIds.has(movie.id))
+        : catalog.filter(movie =>
+            !watchedIds.has(movie.id) &&
+            (!excludeWatchlist || !watchlistIds.has(movie.id))
+        );
 
 
     // Catalog mean Rating
@@ -308,9 +316,6 @@ function recommend(catalog: Movie[], userData: UserData, options: RecommendOptio
         }
         if (results.length >= 3 && simToPicked <= 0.25) {
             reasons.push("Adds variety to your recommendations");
-        }
-        if (watchlistIds.has(chosen.movie.id)) {
-            reasons.push("Already on your watchlist");
         }
 
         results.push({

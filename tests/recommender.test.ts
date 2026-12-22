@@ -228,6 +228,38 @@ describe('getTopGenres', () => {
             expect(results.map(movie => movie.id)).not.toContain(watchlisted.id);
         });
 
+        it('ranks only the watchlist when asked, including saved films no longer in the catalogue', () => {
+            const unsaved = makeMovie({ id: 81 });
+            const saved = makeMovie({ id: 82 });
+            const savedAndWatched = makeMovie({ id: 83 });
+            const leftCatalogue = makeMovie({ id: 84 });
+            const userData = {
+                version: 1 as const,
+                watched: [savedAndWatched],
+                watchlist: [saved, savedAndWatched, leftCatalogue],
+                ratings: {},
+            };
+
+            const results = recommendV2([unsaved, saved, savedAndWatched], userData, { limit: 10, watchlistOnly: true });
+            expect(results.map(movie => movie.id).sort()).toEqual([saved.id, leftCatalogue.id]);
+        });
+
+        it('leaves the watchlist out of the taste profile when ranking it', () => {
+            // Counted, the three saved action films would outweigh the one loved drama.
+            const savedActions = [85, 86, 87].map(id => makeMovie({ id, genres: ['Action'] }));
+            const savedDrama = makeMovie({ id: 88, genres: ['Drama'] });
+            const userData = {
+                version: 1 as const,
+                watched: [makeMovie({ id: 89, genres: ['Drama'] })],
+                watchlist: [...savedActions, savedDrama],
+                ratings: { 89: 5 },
+            };
+
+            const results = recommendV2([...savedActions, savedDrama], userData, { limit: 4, watchlistOnly: true });
+            expect(results[0]?.id).toBe(savedDrama.id);
+            expect(recommendV2([...savedActions, savedDrama], userData, { limit: 4 })[0]?.genres).toContain('Action');
+        });
+
         it('uses vote count in Bayesian TMDB scoring', () => {
             expect(bayesianScore(10, 1, 6, 500)).toBeLessThan(bayesianScore(10, 10000, 6, 500));
         });
@@ -277,22 +309,19 @@ describe('getTopGenres', () => {
         it('explains the signals used for recommendations', () => {
             const action = makeMovie({ id: 56, genres: ['Action'], rating: 8, vote_count: 10000 });
             const drama = makeMovie({ id: 57, genres: ['Drama'], rating: 9, vote_count: 10000 });
-            const watchlisted = makeMovie({ id: 58, genres: ['Action'], rating: 8, vote_count: 10000 });
             const userData = {
                 version: 1 as const,
                 watched: [makeMovie({ id: 59, genres: ['Action'] })],
-                watchlist: [watchlisted],
+                watchlist: [],
                 ratings: { 59: 5 },
             };
 
-            const results = recommendV2([action, drama, watchlisted], userData, { limit: 3 });
+            const results = recommendV2([action, drama], userData, { limit: 2 });
             const actionResult = results.find(movie => movie.id === action.id);
             const dramaResult = results.find(movie => movie.id === drama.id);
-            const watchlistResult = results.find(movie => movie.id === watchlisted.id);
 
             expect(actionResult?.reasons).toContain('Matches your interest in Action');
             expect(dramaResult?.reasons).toContain('Highly rated by TMDB users');
-            expect(watchlistResult?.reasons).toContain('Already on your watchlist');
             for (const result of results) {
                 expect(result.reasons.length).toBeLessThanOrEqual(3);
             }

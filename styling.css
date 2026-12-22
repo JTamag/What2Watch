@@ -809,3 +809,65 @@ section { margin-bottom: 52px; }
   .modal-actions button { padding: 10px 12px; }
   .setting-stats { flex-wrap: wrap; }
 }
+
+/* Recommendations: title and watchlist switch */
+.recommendations-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.recommendations-heading .section-title { margin-bottom: 0; }
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.switch-track {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg3);
+  transition: background 0.2s, border-color 0.2s;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.2s, background 0.2s;
+}
+.switch input:checked + .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);
+  background: var(--text);
+}
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent2);
+  outline-offset: 2px;
+}
+.switch input:checked ~ .switch-label,
+.switch:hover .switch-label { color: var(--text); }

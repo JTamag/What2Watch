@@ -3,13 +3,14 @@ import { Movie, MovieWithReasons, UserData,PaginationState } from "../types";
 
 const PAGE_SIZE = 36;
 
-export function createViews({ getMovies, getUserData, onToggleWatchlist, onToggleWatched, onOpenMovie, onRecommendations, onSurprise }:{
+export function createViews({ getMovies, getUserData, onToggleWatchlist, onToggleWatched, onOpenMovie, onRecommendations, onWatchlistSwitch, onSurprise }:{
     getMovies: () => Movie[];
     getUserData: () => UserData;
     onToggleWatchlist: (movie: Movie) => void;
     onToggleWatched: (movie: Movie) => void;
     onOpenMovie: (movie: Movie) => void;
     onRecommendations: () => void;
+    onWatchlistSwitch: (on: boolean) => void;
     onSurprise: () => void;
 }) {
     const pagination = new WeakMap<HTMLElement, PaginationState>();
@@ -113,25 +114,48 @@ export function createViews({ getMovies, getUserData, onToggleWatchlist, onToggl
         window.scrollTo(0, scrollY);
     }
 
-    function showRecommendations(movies: MovieWithReasons[], topGenres: string[]) {
+    // Shows the Recommendations section with its title and the watchlist switch, and returns it.
+    function openRecommendationsSection(rankWatchlist: boolean, subtitle: string) {
         currentSection = "recommendations";
         hideSections();
         removeSearchResults();
         const section = document.getElementById("recommendations-section")!;
         section.classList.remove("hidden");
-        section.innerHTML = '<div class="recommendations-header"><h2 class="section-title">Recommended for You</h2><p class="recommendations-sub"></p></div><div class="grid" id="recommendations-grid"></div>';
-        section.querySelector(".recommendations-sub")!.textContent = topGenres.length ? `Based on your taste in ${topGenres.join(", ")}` : "";
-        renderPaginatedGrid(section.querySelector("#recommendations-grid") as HTMLElement, movies, { topGenres });
+        section.innerHTML = `
+            <div class="recommendations-header">
+                <div class="recommendations-heading">
+                    <h2 class="section-title"></h2>
+                    <label class="switch">
+                        <input type="checkbox" role="switch" id="watchlist-switch">
+                        <span class="switch-track" aria-hidden="true"></span>
+                        <span class="switch-label">Rank my watchlist</span>
+                    </label>
+                </div>
+                <p class="recommendations-sub"></p>
+            </div>`;
+        section.querySelector(".section-title")!.textContent = rankWatchlist ? "Your Watchlist, Ranked for You" : "Recommended for You";
+        section.querySelector(".recommendations-sub")!.textContent = subtitle;
+        const toggle = section.querySelector<HTMLInputElement>("#watchlist-switch")!;
+        toggle.checked = rankWatchlist;
+        toggle.addEventListener("change", () => onWatchlistSwitch(toggle.checked));
+        return section;
     }
 
-    function showRecommendationsEmpty(message : string) {
-        currentSection = "recommendations";
-        hideSections();
-        removeSearchResults();
-        const section = document.getElementById("recommendations-section")!;
-        section.classList.remove("hidden");
-        section.innerHTML = '<h2 class="section-title">Recommended for You</h2><p class="empty-message"></p>';
-        section.querySelector(".empty-message")!.textContent = message;
+    function showRecommendations(movies: MovieWithReasons[], topGenres: string[], rankWatchlist: boolean) {
+        const section = openRecommendationsSection(rankWatchlist, topGenres.length ? `Based on your taste in ${topGenres.join(", ")}` : "");
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        grid.id = "recommendations-grid";
+        section.appendChild(grid);
+        renderPaginatedGrid(grid, movies, { topGenres });
+    }
+
+    function showRecommendationsEmpty(message: string, rankWatchlist: boolean) {
+        const section = openRecommendationsSection(rankWatchlist, "");
+        const text = document.createElement("p");
+        text.className = "empty-msg";
+        text.textContent = message;
+        section.appendChild(text);
     }
 
     function handleSearch(query:string) {
